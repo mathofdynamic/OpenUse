@@ -16,6 +16,7 @@
     "package:windows": "node ../../scripts/dist-windows.mjs",
     "test:windows": "node scripts/test-windows.mjs",
     "test:macos": "node scripts/test-macos.mjs",
+    "smoke:claude": "node scripts/smoke-claude.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --config vitest.config.ts"
   },

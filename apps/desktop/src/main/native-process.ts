@@ -145,6 +145,7 @@ export class NativeEngineProcess implements ComputerRpc {
       try {
         child.stdin.write(payload, "utf8", (error) => {
           if (!error) return;
+          this.handleBrokenPipe(child, error);
           if (!this.pending.delete(id)) return;
           clearTimeout(timer);
           pending.cleanup();
@@ -211,6 +212,9 @@ export class NativeEngineProcess implements ComputerRpc {
     this.lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
     this.lines.on("line", (line) => this.handleLine(line));
     child.stderr.on("data", () => undefined);
+    // Without a listener, writing to a controller that just died is an uncaught
+    // error that takes the whole app down.
+    child.stdin.on("error", (error) => this.handleBrokenPipe(child, error));
     let started = false;
     const startup = new Promise<void>((resolve, reject) => {
       child.once("spawn", () => {
@@ -303,6 +307,11 @@ export class NativeEngineProcess implements ComputerRpc {
     this.lines = undefined;
     this.failPending(new OpenUseError("NATIVE_ENGINE_OFFLINE", `The ${this.platformLabel()} controller stopped unexpectedly.`, cause));
     this.processState = "offline";
+  }
+
+  private handleBrokenPipe(child: ChildProcessWithoutNullStreams, error: unknown): void {
+    this.handleProcessExit(child, error);
+    if (!child.killed) child.kill();
   }
 
   private sendCancel(child: ChildProcessWithoutNullStreams | undefined, requestId: string): void {

@@ -44,6 +44,16 @@ OpenUse uses `codex exec --json --ephemeral` with user configuration ignored and
 
 OpenUse uses non-interactive `claude -p` with stream JSON, session persistence disabled, strict MCP configuration, an explicit OpenUse MCP allowlist, and no built-in tool set. Selected supported effort is passed through the CLI's `--effort` option.
 
+A Claude task uses only the login made with `claude auth login`:
+
+- `ANTHROPIC_*` and `CLAUDE*` variables are removed from the child environment, except `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_OAUTH_TOKEN`, and `CLAUDE_CODE_GIT_BASH_PATH`. Proxy variables such as `HTTPS_PROXY` are kept.
+- `--setting-sources ""` skips Claude settings files, which can also set an API key, a gateway, hooks, or personal instructions. A proxy set only in a Claude settings file is therefore not used.
+- If Claude still reports an API key when it starts, OpenUse stops the task.
+- Retries are limited to 4, and sign-in, network, usage-limit, and server failures are shown as separate messages.
+- Tool calls may wait 15 minutes, so an approval prompt is not cut off by Claude Code's 60-second default. The whole task has the same 15-minute limit.
+
+`pnpm smoke:claude` runs one real Claude task against a simulated Notepad. It does not read or control the desktop, but it uses a little of the plan. `--inherit` is for developers whose Claude Code goes through a gateway.
+
 ### OpenCode
 
 OpenUse supplies `OPENCODE_CONFIG_CONTENT` for a task-scoped remote MCP server, denies the default tool set, allows only `openuse_*`, disables snapshots, and invokes `opencode --pure run --format json`. The provider's configured/authenticated upstream model remains OpenCode's responsibility.

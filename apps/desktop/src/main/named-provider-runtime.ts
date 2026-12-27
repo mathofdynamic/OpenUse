@@ -24,9 +24,9 @@ import {
 import { namedProviderModelDefinition } from "@openuse/ai";
 import type { PersistedSettings } from "./settings-store";
 import { OpenUseMcpBridge } from "./named-provider-mcp";
+import { ClaudeStreamMonitor, PROVIDER_TASK_TIMEOUT_MS, claudeEnvironment, claudeSettingsArgs, parseClaudeLogin, type ClaudeConnectionMode } from "./claude-connection";
 
 const STATUS_TIMEOUT_MS = 8_000;
-const PROVIDER_TIMEOUT_MS = 5 * 60 * 1000;
 
 interface ProviderSpec {
   id: NamedProviderId;
@@ -152,6 +152,7 @@ interface CommandResult {
   stdout: string;
   stderr: string;
   spawnError?: Error;
+  timedOut?: boolean;
 }
 
 interface ResolvedCommand {
@@ -164,7 +165,7 @@ interface ResolvedCommand {
 export class NamedProviderManager {
   private readonly statuses = new Map<NamedProviderId, NamedProviderStatus>();
 
-  constructor(private readonly readSettings: () => PersistedSettings) {
+  constructor(private readonly readSettings: () => PersistedSettings, private readonly claudeMode: ClaudeConnectionMode = "plan") {
     for (const provider of PROVIDER_ORDER) {
       const spec = PROVIDER_SPECS[provider];
       this.statuses.set(provider, {
@@ -224,6 +225,7 @@ export class NamedProviderManager {
     let usage: NamedProviderUsage | undefined;
     let settled = false;
     const prompt = providerPrompt(options.command, options.threadContext);
+    const monitor = options.provider === "claude" ? new ClaudeStreamMonitor(this.claudeMode) : undefined;
     try {
       const launch = await this.buildLaunch(options, bridgeSnapshot.url, bridgeSnapshot.bearerToken, resolved, temporaryDirectory, prompt);
       const spawnedChild = spawn(launch.command, launch.args, {
@@ -241,20 +243,28 @@ export class NamedProviderManager {
       lines.on("line", (line) => {
         const candidate = parseNamedProviderUsage(line);
         if (candidate) usage = mergeUsage(usage, candidate);
+        if (monitor?.read(line)) void terminateChild(spawnedChild);
       });
+      const linesClosed = new Promise<void>((resolve) => lines.once("close", resolve));
       spawnedChild.stderr.on("data", () => undefined);
       const abort = () => {
         if (settled) return;
         void terminateChild(spawnedChild);
       };
       options.abortSignal.addEventListener("abort", abort, { once: true });
-      const result = await waitForChild(spawnedChild, PROVIDER_TIMEOUT_MS);
+      const result = await waitForChild(spawnedChild, PROVIDER_TASK_TIMEOUT_MS);
+      // The process can exit before its last output lines are read.
+      await Promise.race([linesClosed, new Promise<void>((resolve) => setTimeout(resolve, 1_000))]);
       settled = true;
       options.abortSignal.removeEventListener("abort", abort);
       lines.close();
       if (options.abortSignal.aborted) throw new OpenUseError("TASK_CANCELLED", "The task was stopped.");
       if (result.spawnError) throw new OpenUseError("MODEL_FAILED", `${PROVIDER_SPECS[options.provider].displayName} could not start. Check the executable path and local subscription login.`, result.spawnError);
-      if (result.code !== 0) throw new OpenUseError("MODEL_FAILED", `${PROVIDER_SPECS[options.provider].displayName} stopped before completing the OpenUse task.`);
+      if (result.timedOut) throw new OpenUseError("MODEL_FAILED", `${PROVIDER_SPECS[options.provider].displayName} did not finish within ${PROVIDER_TASK_TIMEOUT_MS / 60_000} minutes, so OpenUse stopped the task.`);
+      // A finished task stays finished even if the closing message failed.
+      const failure = bridge.completedSummary ? undefined : monitor?.failure();
+      if (failure) throw failure;
+      if (result.code !== 0 && !(monitor && bridge.completedSummary)) throw new OpenUseError("MODEL_FAILED", `${PROVIDER_SPECS[options.provider].displayName} stopped before completing the OpenUse task.`);
       if (!bridge.completedSummary) throw new OpenUseError("MODEL_FAILED", `${PROVIDER_SPECS[options.provider].displayName} finished without verifying the task through OpenUse tools.`);
       return { summary: bridge.completedSummary, actionCount: bridge.actionCount, usage };
     } finally {
@@ -273,7 +283,10 @@ export class NamedProviderManager {
     temporaryDirectory: string,
     prompt: string,
   ): Promise<{ command: string; args: string[]; env: NodeJS.ProcessEnv }> {
-    const env: NodeJS.ProcessEnv = { ...process.env, OPENUSE_PROVIDER_TASK: "1" };
+    const env: NodeJS.ProcessEnv = {
+      ...(options.provider === "claude" ? claudeEnvironment(process.env, this.claudeMode) : process.env),
+      OPENUSE_PROVIDER_TASK: "1",
+    };
     if (options.provider === "codex") {
       env.OPENUSE_MCP_BEARER_TOKEN = bearerToken;
       const args = [
@@ -341,6 +354,7 @@ export class NamedProviderManager {
         },
       });
       const args = [
+        ...claudeSettingsArgs(this.claudeMode),
         "-p",
         prompt,
         "--output-format",
@@ -407,15 +421,20 @@ export class NamedProviderManager {
     if (!resolved) {
       return { id: provider, displayName: spec.displayName, state: "not-installed", detail: `Install ${spec.displayName} and run ${spec.loginCommand} before using this subscription.`, checkedAt, models: [] };
     }
-    const auth = await runCommand(resolved.executable, [...resolved.prefixArgs, ...spec.authArgs], STATUS_TIMEOUT_MS);
+    const auth = provider === "claude"
+      ? await runCommand(resolved.executable, [...resolved.prefixArgs, ...claudeSettingsArgs(this.claudeMode), ...spec.authArgs], STATUS_TIMEOUT_MS, claudeEnvironment(process.env, this.claudeMode))
+      : await runCommand(resolved.executable, [...resolved.prefixArgs, ...spec.authArgs], STATUS_TIMEOUT_MS);
     const authenticated = parseNamedProviderAuthentication(provider, auth);
+    const signInDetail = provider === "claude" && parseClaudeLogin(auth.stdout) === "api"
+      ? `Claude Code is using an API key, not your plan. Run ${spec.loginCommand} and sign in with your Claude plan.`
+      : `Run ${spec.loginCommand}, then check the connection again.`;
     const baseStatus: NamedProviderStatus = {
       id: provider,
       displayName: spec.displayName,
       state: authenticated ? "ready" : auth.spawnError ? "error" : "not-authenticated",
       ...(resolved.version ? { version: resolved.version } : {}),
       executablePath: resolved.displayPath,
-      detail: authenticated ? `${spec.displayName} subscription is authenticated.` : `Run ${spec.loginCommand}, then check the connection again.`,
+      detail: authenticated ? `${spec.displayName} subscription is authenticated.` : signInDetail,
       checkedAt,
       models: [],
     };
@@ -871,13 +890,9 @@ export function parseNamedProviderAuthentication(provider: NamedProviderId, resu
   if (result.spawnError || result.code !== 0) return false;
   const text = `${result.stdout}\n${result.stderr}`.toLowerCase();
   if (provider === "claude") {
-    try {
-      const parsed = JSON.parse(result.stdout) as Record<string, unknown>;
-      if (parsed.loggedIn === false || parsed.authenticated === false) return false;
-      if (parsed.loggedIn === true || parsed.authenticated === true || typeof parsed.authMethod === "string") return true;
-    } catch {
-      // Some Claude versions fall back to human-readable status output.
-    }
+    // Some Claude versions fall back to human-readable status output.
+    const login = parseClaudeLogin(result.stdout);
+    if (login) return login === "plan";
   }
   if (/not logged|not authenticated|no credentials|unauthenticated|login required|logged out/.test(text)) return false;
   return text.trim().length > 0;
@@ -921,11 +936,11 @@ async function writeJsonFile(path: string, value: unknown): Promise<void> {
   await writeFile(path, `${JSON.stringify(value)}\n`, { encoding: "utf8", mode: 0o600 });
 }
 
-function runCommand(command: string, args: string[], timeoutMs: number): Promise<CommandResult> {
+function runCommand(command: string, args: string[], timeoutMs: number, env: NodeJS.ProcessEnv = process.env): Promise<CommandResult> {
   return new Promise((resolve) => {
     let child: ChildProcessWithoutNullStreams;
     try {
-      child = spawn(command, args, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true, env: { ...process.env, NO_COLOR: "1" } });
+      child = spawn(command, args, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true, env: { ...env, NO_COLOR: "1" } });
     } catch (error) {
       resolve({ code: null, signal: null, stdout: "", stderr: "", spawnError: error instanceof Error ? error : new Error("Could not start the provider process.") });
       return;
@@ -950,11 +965,12 @@ function waitForChild(child: ChildProcessWithoutNullStreams, timeoutMs: number):
   return new Promise((resolve) => {
     let stdout = "";
     let stderr = "";
-    const timer = setTimeout(() => { void terminateChild(child); }, timeoutMs);
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; void terminateChild(child); }, timeoutMs);
     child.stdout.on("data", (chunk: Buffer) => { stdout = `${stdout}${chunk.toString("utf8")}`.slice(-128 * 1024); });
     child.stderr.on("data", (chunk: Buffer) => { stderr = `${stderr}${chunk.toString("utf8")}`.slice(-32 * 1024); });
     child.once("error", (error) => { clearTimeout(timer); resolve({ code: null, signal: null, stdout, stderr, spawnError: error }); });
-    child.once("exit", (code, signal) => { clearTimeout(timer); resolve({ code, signal, stdout, stderr }); });
+    child.once("exit", (code, signal) => { clearTimeout(timer); resolve({ code, signal, stdout, stderr, timedOut }); });
   });
 }
 
