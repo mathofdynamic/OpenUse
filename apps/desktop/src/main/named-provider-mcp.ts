@@ -186,7 +186,7 @@ export class OpenUseMcpBridge {
           result: {
             protocolVersion: MCP_PROTOCOL_VERSION,
             capabilities: { tools: { listChanged: false } },
-            serverInfo: { name: "openuse-computer-control", version: "0.2.0" },
+            serverInfo: { name: "openuse-computer-control", version: "0.2.1" },
             instructions: "Use only the listed OpenUse computer_* tools. OpenUse owns permissions, safety checks, screenshots, and cancellation.",
           },
         };

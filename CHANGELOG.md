@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1 - 2026-12-27
+
+- Claude tasks run only on the signed-in Claude plan; API keys and gateway settings are ignored.
+- Claude sign-in, network, usage-limit, and billing problems now show a clear message.
+- Approvals can take longer than 60 seconds without breaking a Claude task; a task can run for up to 15 minutes.
+- Fixed an app crash when the native controller stopped while receiving a command.
+- Added a Windows build that tests, packages, installs, and starts OpenUse on GitHub Actions.
+
 ## 0.2.0 - 2026-09-05
 
 - Preserved one shared Electron/React/TypeScript product across Windows and macOS.

@@ -35,7 +35,7 @@ For the production resource path required by this release:
 pnpm dist:windows
 ```
 
-Install the generated `OpenUse-Setup-0.2.0-x64.exe` from `dist/windows/`. The installed controller must be present below `resources\native\windows\OpenUse.WindowsController.exe`. Do not use a repository-relative controller path for the installed-app test.
+Install the generated `OpenUse-Setup-0.2.1-x64.exe` from `dist/windows/`. The installed controller must be present below `resources\native\windows\OpenUse.WindowsController.exe`. Do not use a repository-relative controller path for the installed-app test.
 
 ## Configure OpenUse
 

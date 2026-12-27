@@ -49,7 +49,7 @@ cpSync(join(desktopDirectory, "dist"), join(stagingDirectory, "dist"), { recursi
 cpSync(iconPath, join(stagingResources, "OpenUse.ico"));
 writeFileSync(join(stagingDirectory, "package.json"), `${JSON.stringify({
   name: "openuse-desktop",
-  version: "0.2.0",
+  version: "0.2.1",
   productName: "OpenUse",
   description: "A local-first, AI-agnostic Computer Use runtime.",
   author: "OpenUse contributors",

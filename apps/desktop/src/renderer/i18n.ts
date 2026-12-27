@@ -57,7 +57,7 @@ const faMessages: Record<string, string> = {
   "Local runtime": "اجرای محلی",
   "{platform} control is connected.": "کنترل {platform} متصل است.",
   "macOS permissions are required.": "مجوزهای macOS لازم است.",
-  "OpenUse 0.2.0 / {platform}": "OpenUse ۰.۲.۰ / {platform}",
+  "OpenUse 0.2.1 / {platform}": "OpenUse ۰.۲.۱ / {platform}",
   "OpenUse header": "سرصفحهٔ OpenUse",
   "Window controls": "کنترل‌های پنجره",
   "Minimize window": "کمینه‌سازی پنجره",

@@ -1,6 +1,6 @@
 {
   "name": "openuse",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "A local-first, AI-agnostic Computer Use runtime for macOS and Windows.",
   "packageManager": "pnpm@10.14.0",

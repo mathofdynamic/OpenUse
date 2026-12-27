@@ -1,0 +1,78 @@
+name: Windows
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  checks:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - name: Claude Code is found and reports that it is not signed in
+        run: |
+          npm install -g @anthropic-ai/claude-code
+          if pnpm smoke:claude > claude.log 2>&1; then
+            cat claude.log; echo "Expected a sign-in error"; exit 1
+          fi
+          cat claude.log
+          grep -qi "not signed in" claude.log
+
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm native:test
+      - run: pnpm dist:windows
+      - name: Install silently, check the packaged controller, and start the app
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $setup = Get-ChildItem dist/windows/OpenUse-Setup-*-x64.exe | Select-Object -First 1
+          $target = Join-Path $env:RUNNER_TEMP "OpenUse"
+          Start-Process $setup.FullName -ArgumentList "/S", "/D=$target" -Wait
+          $env:OPENUSE_NATIVE_ENGINE_PATH = Join-Path $target "resources/native/windows/OpenUse.WindowsController.exe"
+          pnpm --filter @openuse/desktop test:windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item Env:OPENUSE_NATIVE_ENGINE_PATH
+          $app = Start-Process (Join-Path $target "OpenUse.exe") -PassThru
+          Start-Sleep -Seconds 15
+          $app.Refresh()
+          if ($app.HasExited) { throw "OpenUse exited with code $($app.ExitCode)" }
+          $titles = Get-Process OpenUse | Where-Object MainWindowTitle | ForEach-Object MainWindowTitle
+          Write-Host "Running. Windows: $titles"
+          if (-not $titles) { throw "OpenUse started but showed no window" }
+          Get-Process OpenUse* | Stop-Process -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenUse-Windows-x64
+          path: dist/windows/OpenUse-Setup-*-x64.exe
+          if-no-files-found: error

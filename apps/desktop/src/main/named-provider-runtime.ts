@@ -718,7 +718,7 @@ async function readCodexSubscription(resolved: ResolvedCommand): Promise<Provide
     child.stderr.on("data", () => undefined);
     lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
     await sendCodexRpcRequest(child, lines, 1, "initialize", {
-      clientInfo: { name: "openuse", title: "OpenUse", version: "0.2.0" },
+      clientInfo: { name: "openuse", title: "OpenUse", version: "0.2.1" },
       capabilities: { experimentalApi: true },
     });
     child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "initialized", params: {} })}\n`);
