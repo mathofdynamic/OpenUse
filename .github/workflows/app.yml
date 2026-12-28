@@ -74,6 +74,40 @@ jobs:
           if ($app.HasExited -or -not $app.Responding -or $app.MainWindowTitle -ne "OpenUse") { Write-Host "::error::the shipped app shows no window"; $bad = $true }
           Stop-Process $app -Force -ErrorAction SilentlyContinue
           if ($bad) { exit 1 }
+      - name: Update an older version without questions
+        if: always()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          gh release download v0.3.1 --pattern "*setup.exe" --dir old --clobber
+          $key = "HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/OpenUse"
+          $exe = "$env:LOCALAPPDATA/OpenUse/openuse.exe"
+          $data = "$env:APPDATA/com.openuse.desktop"
+          Get-Process openuse -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (Test-Path "$env:LOCALAPPDATA/OpenUse/uninstall.exe") { Start-Process "$env:LOCALAPPDATA/OpenUse/uninstall.exe" -ArgumentList "/S" -Wait; Start-Sleep 5 }
+          Start-Process (Get-ChildItem old/*.exe).FullName -ArgumentList "/S" -Wait
+          $before = (Get-ItemProperty $key).DisplayVersion
+          $running = Start-Process $exe -PassThru
+          Start-Sleep 8
+          $sessions = Get-Content "$data/threads.json" -Raw -ErrorAction SilentlyContinue
+          # Started like a double click: no arguments, nobody answers anything.
+          $setup = Start-Process (Get-ChildItem target/release/bundle/nsis/*.exe | Select-Object -First 1).FullName -PassThru
+          $done = $setup.WaitForExit(60000)
+          Start-Sleep 8
+          New-Item -ItemType Directory -Force shots | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width,$b.Height
+          [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $i.Save("$PWD/shots/0-update.png")
+          $after = (Get-ItemProperty $key).DisplayVersion
+          $new = @(Get-Process openuse -ErrorAction SilentlyContinue)
+          $wanted = (Get-Content apps/openuse/package.json | ConvertFrom-Json).version
+          $kept = $sessions -eq (Get-Content "$data/threads.json" -Raw -ErrorAction SilentlyContinue)
+          Write-Host "update: $before -> $after, finished alone: $done, old one closed: $($running.HasExited), new one open: $($new.Count), sessions kept: $kept"
+          $new | Stop-Process -Force
+          if (-not $done) { $setup | Stop-Process -Force }
+          if (-not $done -or $after -ne $wanted -or $before -eq $after -or -not $running.HasExited -or $new.Count -ne 1 -or -not $kept) { Write-Host "::error::the update needed help"; exit 1 }
       - name: Build the program that can be driven, and the stand-in for Claude
         if: always()
         run: |
