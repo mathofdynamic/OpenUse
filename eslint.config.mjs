@@ -5,6 +5,8 @@ export default tseslint.config(
   {
     ignores: [
       "**/dist/**",
+      "target/**",
+      "apps/openuse/src-tauri/gen/**",
       "**/node_modules/**",
       "native/windows/**",
       "native/windows.tests/**",

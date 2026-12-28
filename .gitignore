@@ -21,3 +21,6 @@ __MACOSX/
 .ocd-designer/runs/*/evidence/artifacts/*
 !.ocd-designer/runs/*/evidence/artifacts/.gitkeep
 .openuse/qualification/
+
+target/
+apps/openuse/src-tauri/gen/
