@@ -2170,7 +2170,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "openuse"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "openuse-core",
  "openuse-windows",
@@ -2183,7 +2183,7 @@ dependencies = [
 
 [[package]]
 name = "openuse-core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64 0.22.1",
  "serde",
@@ -2192,7 +2192,7 @@ dependencies = [
 
 [[package]]
 name = "openuse-windows"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "freefall-client-core",
  "freefall-windows",

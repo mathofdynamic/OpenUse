@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 - 2026-12-28
+
+- Fixed: OpenUse asked to sign in although Claude Code was already signed in. It now uses the Claude Code on the PC as it is set up. Only a plain API key is still refused.
+
 ## 0.3.0 - 2026-12-28
 
 - New Windows app written in Rust (Tauri 2), in `apps/openuse`. It needs no .NET and no Electron.

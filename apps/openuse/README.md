@@ -20,7 +20,7 @@ Claude operates your apps while you watch. Rust does the work (Tauri 2), a web p
 
 ## What it never does
 
-- Use an API key: only the login made with `claude auth login` is passed on.
+- Use an API key. It uses the Claude Code on the PC as it is set up, with the login it already has.
 - Type into password fields, or read them.
 - Control command lines, the registry or password managers.
 - Delete, send, buy or install without asking each time.

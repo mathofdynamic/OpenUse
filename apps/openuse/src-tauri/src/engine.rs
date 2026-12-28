@@ -91,14 +91,14 @@ fn options(app: &AppHandle) -> Option<ClaudeOptions> {
     let state = app.state::<App>();
     let status = state.claude.lock().unwrap().clone();
     let model = state.settings.lock().unwrap().model.clone();
-    (!status.program.is_empty()).then(|| ClaudeOptions { program: PathBuf::from(status.program), model, inherit: false })
+    (!status.program.is_empty()).then(|| ClaudeOptions { program: PathBuf::from(&status.program), model, without_key: status.without_key })
 }
 
 /// Keep, or start, the Claude that fits the session on screen.
 fn prepare(app: &AppHandle, ready: &mut Option<Ready>) {
     let state = app.state::<App>();
     let current = state.threads.lock().unwrap().library().current.clone();
-    let Some(options) = options(app).filter(|_| state.claude.lock().unwrap().state == "ready") else {
+    let Some(options) = options(app).filter(|_| ["ready", "unknown"].contains(&state.claude.lock().unwrap().state.as_str())) else {
         *ready = None;
         return;
     };

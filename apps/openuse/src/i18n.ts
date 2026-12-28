@@ -17,7 +17,7 @@ const fa: Record<string, string> = {
   "Let OpenUse control {app}?": "OpenUse اجازه دارد {app} را کنترل کند؟", "It wants to: {step}": "می‌خواهد این کار را بکند: {step}",
   "{step} in {app}?": "{step} در {app}؟", "This can delete or discard something.": "این کار ممکن است چیزی را حذف کند یا تغییری را از بین ببرد.", "This can send, buy, install or change something.": "این کار ممکن است چیزی بفرستد، بخرد، نصب کند یا تغییر دهد.",
   "Don’t allow": "اجازه نده", "Allow for this task": "فقط برای این کار", "Always allow": "همیشه اجازه بده", "Allow once": "همین یک بار",
-  "Connect your Claude plan": "اشتراک Claude خود را وصل کنید", "OpenUse uses the Claude Code program on this PC with your own plan. It never uses an API key.": "OpenUse از برنامهٔ Claude Code روی همین رایانه و اشتراک خودتان استفاده می‌کند و هرگز سراغ کلید API نمی‌رود.",
+  "OpenUse uses the Claude Code on this PC with the login it already has.": "OpenUse از همان Claude Code روی این رایانه و ورودی که از قبل دارد استفاده می‌کند.",
   "Install Claude Code": "نصب Claude Code", "Sign in": "ورود", "Check again": "بررسی دوباره", "How to install": "راهنمای نصب",
   "A window opens where Claude Code signs you in. Come back here when it is done.": "پنجره‌ای باز می‌شود و Claude Code شما را وارد می‌کند. بعد از آن به اینجا برگردید.",
   "Claude is ready": "Claude آماده است", "Claude is signed out": "وارد Claude نشده‌اید", "Claude Code is not installed": "Claude Code نصب نیست", "Claude uses an API key": "Claude با کلید API تنظیم شده", "Looking for Claude": "در جستجوی Claude", "Claude’s sign-in is unclear": "وضعیت ورود Claude مشخص نیست",

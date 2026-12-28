@@ -133,7 +133,8 @@ export function Connect({ claude, bare = false }: { claude: ClaudeStatus; bare?:
   const missing = claude.state === "missing";
   return (
     <div className={bare ? "connect bare" : "connect"}>
-      {!bare && <><h2>{t(missing ? "Install Claude Code" : "Connect your Claude plan")}</h2><p>{t("OpenUse uses the Claude Code program on this PC with your own plan. It never uses an API key.")}</p></>}
+      {!bare && <><h2>{t(missing ? "Install Claude Code" : claude.state === "api-key" ? "Claude uses an API key" : "Claude is signed out")}</h2><p>{t("OpenUse uses the Claude Code on this PC with the login it already has.")}</p></>}
+      {claude.program && <p><bdi dir="ltr" className="found">{claude.program}</bdi></p>}
       {signing && <p>{t("A window opens where Claude Code signs you in. Come back here when it is done.")}</p>}
       <div className="buttons">
         {missing

@@ -2,8 +2,8 @@
 //! it to start. It answers one line at a time and each line is handed over the
 //! moment it is complete.
 //!
-//! Only the login made with `claude auth login` is used: API keys, gateways
-//! and settings files that could replace the plan are left out.
+//! It is used as the user set it up, with the login it already has. The one
+//! thing refused is a plain API key, which would cost money per request.
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -52,30 +52,21 @@ pub trait Brain {
 pub struct ClaudeOptions {
     pub program: PathBuf,
     pub model: String,
-    /// Developer checks only: keep the caller's own Claude settings.
-    pub inherit: bool,
+    /// An API key in the environment hides the login: start without it.
+    pub without_key: bool,
 }
 
-const KEPT: &[&str] = &["CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_GIT_BASH_PATH"];
+const API_KEY: &str = "ANTHROPIC_API_KEY";
 
-/// Variables that would replace the plan login, or that a surrounding Claude
-/// session leaks.
-pub fn is_dropped_variable(name: &str) -> bool {
-    let name = name.to_uppercase();
-    (name.starts_with("ANTHROPIC_") || name.starts_with("CLAUDE")) && !KEPT.contains(&name.as_str())
-}
-
-fn command(program: &Path, inherit: bool) -> Command {
+fn command(program: &Path, without_key: bool) -> Command {
     let mut command = Command::new(program);
-    if !inherit {
-        for (name, _) in std::env::vars_os() {
-            if is_dropped_variable(&name.to_string_lossy()) {
-                command.env_remove(name);
-            }
-        }
-        // Settings files can also set an API key or a gateway.
-        command.args(["--setting-sources", ""]);
+    if without_key {
+        command.env_remove(API_KEY);
     }
+    // Left behind when OpenUse is started from inside a Claude session.
+    command.env_remove("CLAUDECODE");
+    // Notes meant for coding would only slow it down and confuse it here.
+    command.env("CLAUDE_CODE_DISABLE_CLAUDE_MDS", "1").env("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1");
     command.env("CLAUDE_CODE_MAX_RETRIES", "4").env("NO_COLOR", "1").current_dir(std::env::temp_dir());
     #[cfg(windows)]
     {
@@ -95,10 +86,12 @@ pub struct Claude {
 
 impl Claude {
     pub fn start(options: &ClaudeOptions, prompt: &str) -> Result<Claude, Failure> {
-        let mut child = command(&options.program, options.inherit)
+        let mut child = command(&options.program, options.without_key)
             .args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"])
             .args(["--include-partial-messages", "--no-session-persistence", "--strict-mcp-config", "--tools", ""])
             .args(["--disable-slash-commands", "--no-chrome", "--effort", "low"])
+            // The user's hooks are for their own sessions.
+            .args(["--settings", r#"{"disableAllHooks":true}"#])
             .args(["--model", &options.model, "--system-prompt", prompt])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -108,9 +101,8 @@ impl Claude {
         let stdin = child.stdin.take();
         let stdout = child.stdout.take().ok_or_else(|| Failure::new("claude-stopped", ""))?;
         let (send, events) = channel();
-        let plan_only = !options.inherit;
         std::thread::spawn(move || {
-            let mut reader = StreamReader::new(plan_only);
+            let mut reader = StreamReader::new();
             for line in BufReader::new(stdout).lines() {
                 let Ok(line) = line else { break };
                 for event in reader.read(&line) {
@@ -166,16 +158,16 @@ impl Drop for Claude {
 }
 
 /// Turns Claude's stream into lines and explains failures.
+#[derive(Default)]
 pub struct StreamReader {
-    plan_only: bool,
     buffer: String,
     category: Option<String>,
     fatal: Option<Failure>,
 }
 
 impl StreamReader {
-    pub fn new(plan_only: bool) -> Self {
-        StreamReader { plan_only, buffer: String::new(), category: None, fatal: None }
+    pub fn new() -> Self {
+        Self::default()
     }
 
     pub fn read(&mut self, line: &str) -> Vec<BrainEvent> {
@@ -185,7 +177,7 @@ impl StreamReader {
         match (text("type").unwrap_or(""), text("subtype").unwrap_or("")) {
             ("system", "init") => {
                 let source = text("apiKeySource").unwrap_or("none");
-                if self.plan_only && source != "none" && source != "oauth" {
+                if source != "none" && source != "oauth" {
                     let failure = Failure::new("claude-api-key", source);
                     self.fatal = Some(failure.clone());
                     out.push(BrainEvent::Failed(failure));
@@ -263,11 +255,13 @@ pub struct ClaudeStatus {
     pub state: String,
     pub version: String,
     pub program: String,
+    #[serde(skip)]
+    pub without_key: bool,
 }
 
-fn run(program: &Path, inherit: bool, arguments: &[&str]) -> Option<(bool, String)> {
+fn run(program: &Path, without_key: bool, arguments: &[&str]) -> Option<(bool, String)> {
     let mut child =
-        command(program, inherit).args(arguments).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+        command(program, without_key).args(arguments).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
     let mut stdout = child.stdout.take()?;
     let reader = std::thread::spawn(move || {
         let mut text = String::new();
@@ -289,23 +283,30 @@ fn run(program: &Path, inherit: bool, arguments: &[&str]) -> Option<(bool, Strin
     Some((ok, reader.join().unwrap_or_default()))
 }
 
-/// Finds Claude Code and asks it how it is signed in.
-pub fn check(configured: &str, inherit: bool) -> ClaudeStatus {
-    let status = |state: &str, version: &str, program: &Path| ClaudeStatus {
-        state: state.into(),
-        version: version.into(),
-        program: program.to_string_lossy().into_owned(),
-    };
+/// Finds Claude Code and asks it how it is signed in. The first one that is
+/// ready wins; otherwise the first one found explains what is missing.
+pub fn check(configured: &str) -> ClaudeStatus {
+    let mut best: Option<ClaudeStatus> = None;
     for program in candidates(configured) {
-        let Some((true, version)) = run(&program, inherit, &["--version"]) else { continue };
-        let version = version.split_whitespace().next().unwrap_or("").to_string();
-        let state = match run(&program, inherit, &["auth", "status", "--json"]) {
-            Some((_, text)) => login_state(&text),
-            None => "unknown",
+        let Some((true, version)) = run(&program, false, &["--version"]) else { continue };
+        let ask = |without_key| run(&program, without_key, &["auth", "status", "--json"]).map_or("unknown", |(_, text)| login_state(&text));
+        let mut state = ask(false);
+        let without_key = state == "api-key" && std::env::var_os(API_KEY).is_some() && ask(true) == "ready";
+        if without_key {
+            state = "ready";
+        }
+        let status = ClaudeStatus {
+            state: state.into(),
+            version: version.split_whitespace().next().unwrap_or("").into(),
+            program: program.to_string_lossy().into_owned(),
+            without_key,
         };
-        return status(state, &version, &program);
+        if state == "ready" {
+            return status;
+        }
+        best.get_or_insert(status);
     }
-    status("missing", "", Path::new(""))
+    best.unwrap_or(ClaudeStatus { state: "missing".into(), version: String::new(), program: String::new(), without_key: false })
 }
 
 fn login_state(text: &str) -> &'static str {
@@ -314,7 +315,7 @@ fn login_state(text: &str) -> &'static str {
     if status["loggedIn"] == false || method == "none" {
         return "signed-out";
     }
-    let api = ["api_key", "apikey", "api key", "third_party", "third party", "console", "profile", "gateway"];
+    let api = ["api_key", "apikey", "api key", "third_party", "third party", "console", "profile"];
     let provider = status["apiProvider"].as_str().unwrap_or("firstParty");
     if api.iter().any(|m| method.contains(m)) || provider != "firstParty" {
         return "api-key";
@@ -369,7 +370,7 @@ mod tests {
 
     #[test]
     fn hands_over_each_line_when_it_is_complete() {
-        let mut r = StreamReader::new(true);
+        let mut r = StreamReader::new();
         assert_eq!(r.read(&delta("click \"1")), vec![]);
         assert_eq!(
             r.read(&delta("\"\nclick \"2\"\ncli")),
@@ -384,14 +385,13 @@ mod tests {
     #[test]
     fn an_api_key_stops_the_task() {
         let init = json!({"type": "system", "subtype": "init", "apiKeySource": "ANTHROPIC_API_KEY"}).to_string();
-        assert_eq!(code(StreamReader::new(true).read(&init)), "claude-api-key");
-        assert_eq!(StreamReader::new(false).read(&init), vec![]);
-        assert_eq!(StreamReader::new(true).read(&init.replace("ANTHROPIC_API_KEY", "none")), vec![]);
+        assert_eq!(code(StreamReader::new().read(&init)), "claude-api-key");
+        assert_eq!(StreamReader::new().read(&init.replace("ANTHROPIC_API_KEY", "none")), vec![]);
     }
 
     #[test]
     fn explains_failures() {
-        let mut r = StreamReader::new(true);
+        let mut r = StreamReader::new();
         r.read(&json!({"type": "assistant", "error": "authentication_failed"}).to_string());
         assert_eq!(code(r.read(&failed("Not logged in"))), "claude-signed-out");
         r.read(&json!({"type": "system", "subtype": "api_retry", "error": "unknown", "error_status": null}).to_string());
@@ -403,13 +403,12 @@ mod tests {
     }
 
     #[test]
-    fn only_the_plan_login_reaches_claude() {
-        for name in ["ANTHROPIC_API_KEY", "Anthropic_Base_Url", "CLAUDE_CODE_USE_BEDROCK", "CLAUDECODE"] {
-            assert!(is_dropped_variable(name), "{name}");
-        }
-        for name in ["PATH", "HTTPS_PROXY", "CLAUDE_CONFIG_DIR", "claude_code_oauth_token"] {
-            assert!(!is_dropped_variable(name), "{name}");
-        }
+    fn the_login_the_cli_already_has_is_used() {
+        assert_eq!(login_state(r#"{"loggedIn":true,"authMethod":"oauth_token","apiProvider":"firstParty"}"#), "ready");
+        // Its own settings and environment reach it untouched.
+        let command = command(Path::new("claude"), false);
+        assert!(!command.get_args().any(|a| a == "--setting-sources"));
+        assert!(!command.get_envs().any(|(name, _)| name.to_string_lossy().starts_with("ANTHROPIC_")));
         assert_eq!(login_state(r#"{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty"}"#), "ready");
         assert_eq!(login_state(r#"{"loggedIn":true,"authMethod":"api_key"}"#), "api-key");
         assert_eq!(login_state(r#"{"loggedIn":true,"authMethod":"third_party","apiProvider":"bedrock"}"#), "api-key");

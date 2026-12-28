@@ -1,7 +1,6 @@
 //! Real Claude Code on simulated apps: is it right, and how long does it take?
-//! `cargo run --release --example speed -- [--inherit] [--runs=2] [--model=haiku] [--reuse]`
+//! `cargo run --release --example speed -- [--runs=2] [--model=haiku] [--reuse]`
 //! `--reuse` gives every request to the same Claude, like follow-ups do.
-//! `--inherit` keeps the caller's own Claude settings (developer checks only).
 
 use std::time::{Duration, Instant};
 
@@ -28,11 +27,11 @@ const CASES: &[Case] = &[
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let option = |name: &str| args.iter().find_map(|a| a.strip_prefix(&format!("--{name}=")).map(str::to_string));
-    let inherit = args.iter().any(|a| a == "--inherit");
     let runs: usize = option("runs").and_then(|r| r.parse().ok()).unwrap_or(2);
-    let status = claude::check("", inherit);
+    let status = claude::check("");
     println!("Claude Code {}: {}", status.version, status.state);
-    let options = ClaudeOptions { program: status.program.into(), model: option("model").unwrap_or("haiku".into()), inherit };
+    let options =
+        ClaudeOptions { program: status.program.into(), model: option("model").unwrap_or("haiku".into()), without_key: status.without_key };
     let mut times = Vec::new();
     let mut wrong = 0;
     let reuse = args.iter().any(|a| a == "--reuse");

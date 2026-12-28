@@ -247,7 +247,7 @@ fn check_in_background(app: &AppHandle) {
     std::thread::spawn(move || {
         let state = app.state::<App>();
         let path = state.settings.lock().unwrap().claude_path.clone();
-        let status = claude::check(&path, false);
+        let status = claude::check(&path);
         *state.claude.lock().unwrap() = status.clone();
         let _ = app.emit("claude", status);
         state.job(Job::Prepare);
@@ -268,11 +268,7 @@ fn sign_in(state: State<App>) -> Result<(), String> {
     }
     let mut command = std::process::Command::new(program);
     command.args(["auth", "login"]);
-    for (name, _) in std::env::vars_os() {
-        if claude::is_dropped_variable(&name.to_string_lossy()) {
-            command.env_remove(name);
-        }
-    }
+    command.env_remove("CLAUDECODE");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -344,7 +340,12 @@ fn main() {
                 settings: Mutex::new(Settings::load(&settings_path)),
                 settings_path,
                 threads: Mutex::new(ThreadStore::open(&folder.join("threads.json"), Some(&older))),
-                claude: Mutex::new(ClaudeStatus { state: "checking".into(), version: String::new(), program: String::new() }),
+                claude: Mutex::new(ClaudeStatus {
+                    state: "checking".into(),
+                    version: String::new(),
+                    program: String::new(),
+                    without_key: false,
+                }),
                 shared: Arc::default(),
                 jobs: Mutex::new(jobs),
             });
