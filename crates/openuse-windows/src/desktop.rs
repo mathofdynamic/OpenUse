@@ -407,6 +407,9 @@ impl Desktop for WinDesktop {
         let wanted = policy::normalize(name);
         let open = before.iter().find(|w| policy::normalize(&w.app) == wanted || w.identity == wanted);
         if let Some(window) = open {
+            if let Some(why) = policy::never_app(&window.app, &window.identity) {
+                return Err(why);
+            }
             self.target = Some(window.hwnd);
             return self.bring_forward().map(|_| ());
         }

@@ -102,22 +102,23 @@ const PASSWORD_APPS: &[&str] = &["password manager", "1password", "bitwarden", "
 /// Command lines and the registry: OpenUse operates apps, it does not run code.
 const NEVER_APPS: &[&str] = &[
     "cmd",
-    "powershell",
+    "wt",
+    "windowsterminal",
+    "openconsole",
+    "conhost",
+    "mintty",
+    "alacritty",
+    "wezterm-gui",
     "powershell_ise",
     "pwsh",
-    "windowsterminal",
-    "wt",
     "regedit",
     "mmc",
     "wscript",
     "cscript",
-    "terminal",
-    "command prompt",
-    "registry editor",
-    "windows powershell",
-    "bash",
-    "wsl",
+    "run",
 ];
+/// The same anywhere in a name: "PowerShell 7 (x64)", "Git Bash".
+const NEVER_WORDS: &[&str] = &["powershell", "command prompt", "terminal", "registry editor", "bash", "wsl", "git cmd"];
 const SETTINGS_APPS: &[&str] = &["systemsettings", "settings", "control", "control panel", "taskmgr", "task manager"];
 
 /// The phrase as whole words, so "Format" matches and "Information" does not.
@@ -143,7 +144,7 @@ pub fn never_app(app: &str, identity: &str) -> Option<String> {
     }
     names
         .iter()
-        .any(|n| NEVER_APPS.contains(&n.as_str()))
+        .any(|n| NEVER_APPS.contains(&n.as_str()) || has(n, NEVER_WORDS))
         .then(|| format!("{app} can run commands or change Windows itself, so OpenUse never controls it"))
 }
 
@@ -275,7 +276,20 @@ mod tests {
         let secret = Element { secure: true, ..button("") };
         assert!(matches!(check(r#"type "field" "x""#, "Notepad", Some(secret)), Verdict::Never(_)));
         assert!(matches!(check(r#"type "Password" "x""#, "Notepad", Some(button("Password"))), Verdict::Never(_)));
-        for app in ["PowerShell", "cmd.exe", "Terminal", "1Password", "regedit"] {
+        for app in [
+            "PowerShell",
+            "cmd.exe",
+            "Terminal",
+            "1Password",
+            "regedit",
+            "PowerShell 7 (x64)",
+            "Windows PowerShell ISE",
+            "Git Bash",
+            "mintty",
+            "Developer Command Prompt for VS 2022",
+            "Windows Terminal",
+            "Run",
+        ] {
             assert!(matches!(check("press A", app, None), Verdict::Never(_)), "{app}");
             assert!(matches!(check(&format!("open \"{app}\""), "Notepad", None), Verdict::Never(_)), "{app}");
         }
