@@ -38,7 +38,8 @@ struct Found {
 pub struct WinDesktop {
     ax: WinAx,
     input: WinInput,
-    /// None where Windows offers no capture: work goes on without pictures.
+    /// Open only while a task needs pictures: Windows draws a yellow border
+    /// around the screen for as long as it is.
     capture: Option<WinCapture>,
     target: Option<isize>,
     known: HashSet<isize>,
@@ -97,7 +98,7 @@ impl WinDesktop {
         Ok(WinDesktop {
             ax: WinAx::new(false)?,
             input: WinInput::default(),
-            capture: WinCapture::new(None).ok(),
+            capture: None,
             target: None,
             known: HashSet::new(),
             table: Vec::new(),
@@ -165,6 +166,10 @@ impl WinDesktop {
 
     fn take_picture(&mut self) -> Option<Picture> {
         let region = self.region;
+        if self.capture.is_none() {
+            // Windows may offer no capture: work goes on without pictures.
+            self.capture = WinCapture::new(None).ok();
+        }
         let capture = self.capture.as_mut()?;
         capture.refresh();
         let middle = (region[0] + region[2] / 2.0, region[1] + region[3] / 2.0);
@@ -467,6 +472,7 @@ impl Desktop for WinDesktop {
     }
 
     fn release(&mut self) {
+        self.capture = None;
         let _ = self.input.let_go();
     }
 }

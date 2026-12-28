@@ -77,7 +77,11 @@ try {
   power("$w=New-Object -ComObject WScript.Shell; $w.SendKeys('{ESC}'); Start-Sleep -Milliseconds 120; $w.SendKeys('{ESC}')");
   await finished("Stopped");
   check(true, `Esc twice stopped it (${((Date.now() - started) / 1000).toFixed(1)} s with starting PowerShell)`);
-  await pause(600);
+  await pause(900);
+  // The yellow border Windows draws around a captured screen.
+  const corner = power("Add-Type -AssemblyName System.Drawing; $i=New-Object Drawing.Bitmap 1,1; [Drawing.Graphics]::FromImage($i).CopyFromScreen(1,300,0,0,$i.Size); $c=$i.GetPixel(0,0); \"$($c.R) $($c.G) $($c.B)\"").trim().split(" ").map(Number);
+  check(!(corner[0] > 200 && corner[1] > 160 && corner[2] < 90), `no capture border is left (${corner})`);
+  check(await main.evaluate(() => document.visibilityState) === "visible", "the main window came back");
 
   await main.locator(".status button").click();
   await pause(700);

@@ -160,12 +160,12 @@ pub fn hide_panel(app: &AppHandle) {
     }
 }
 
-/// Get out of the way of the work. True when the main window was put away.
+/// Get out of the way of the work. True when the main window is put away.
 pub fn step_aside(app: &AppHandle, wanted: bool) -> bool {
     let Some(main) = main_window(app).filter(|_| wanted) else { return false };
     panel(app, false);
     if main.is_minimized().unwrap_or(false) {
-        return false;
+        return true;
     }
     let _ = main.minimize();
     // Windows picks the next window to be in front.
