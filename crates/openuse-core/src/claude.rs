@@ -90,6 +90,7 @@ pub struct Claude {
     child: Child,
     stdin: Option<ChildStdin>,
     events: Receiver<BrainEvent>,
+    answering: bool,
 }
 
 impl Claude {
@@ -120,11 +121,12 @@ impl Claude {
             }
             let _ = send.send(BrainEvent::Failed(reader.failure().unwrap_or_else(|| Failure::new("claude-stopped", ""))));
         });
-        Ok(Claude { child, stdin, events })
+        Ok(Claude { child, stdin, events, answering: false })
     }
 
-    pub fn alive(&mut self) -> bool {
-        matches!(self.child.try_wait(), Ok(None))
+    /// Running, and done with its last answer.
+    pub fn free(&mut self) -> bool {
+        !self.answering && matches!(self.child.try_wait(), Ok(None))
     }
 }
 
@@ -138,6 +140,7 @@ impl Brain for Claude {
         content.push(json!({"type": "text", "text": text}));
         let message = json!({"type": "user", "message": {"role": "user", "content": content}});
         let stdin = self.stdin.as_mut().ok_or_else(|| Failure::new("claude-stopped", ""))?;
+        self.answering = true;
         writeln!(stdin, "{message}").and_then(|()| stdin.flush()).map_err(|e| {
             // The reason it stopped, when it gave one, is worth more than "broken pipe".
             let said = self.events.try_iter().find_map(|e| if let BrainEvent::Failed(f) = e { Some(f) } else { None });
@@ -146,7 +149,11 @@ impl Brain for Claude {
     }
 
     fn next(&mut self, wait: Duration) -> Option<BrainEvent> {
-        self.events.recv_timeout(wait).ok()
+        let event = self.events.recv_timeout(wait).ok();
+        if matches!(event, Some(BrainEvent::TurnDone { .. })) {
+            self.answering = false;
+        }
+        event
     }
 }
 

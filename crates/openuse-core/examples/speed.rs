@@ -1,5 +1,6 @@
 //! Real Claude Code on simulated apps: is it right, and how long does it take?
-//! `cargo run --release --example speed -- [--inherit] [--runs=2] [--model=haiku]`
+//! `cargo run --release --example speed -- [--inherit] [--runs=2] [--model=haiku] [--reuse]`
+//! `--reuse` gives every request to the same Claude, like follow-ups do.
 //! `--inherit` keeps the caller's own Claude settings (developer checks only).
 
 use std::time::{Duration, Instant};
@@ -34,15 +35,20 @@ fn main() {
     let options = ClaudeOptions { program: status.program.into(), model: option("model").unwrap_or("haiku".into()), inherit };
     let mut times = Vec::new();
     let mut wrong = 0;
+    let reuse = args.iter().any(|a| a == "--reuse");
+    let mut kept: Option<Claude> = None;
     for (name, app, request, passed) in CASES.iter().cycle().take(CASES.len() * runs) {
-        let mut brain = Claude::start(&options, PROMPT).expect("Claude starts");
-        std::thread::sleep(Duration::from_secs(2));
+        if !reuse || kept.is_none() {
+            kept = Some(Claude::start(&options, PROMPT).expect("Claude starts"));
+            std::thread::sleep(Duration::from_secs(2));
+        }
+        let brain = kept.as_mut().expect("just started");
         let mut desktop = FakeDesktop::new(&[app]);
         desktop.delay = Duration::from_millis(40);
         let mut host = TestHost::default();
         let started = Instant::now();
         let task = Task { request, memory: "", permissions: &default_permissions(), pictures: false, settle: Duration::from_millis(150) };
-        let outcome = agent::run(&task, &mut desktop, &mut brain, &mut host);
+        let outcome = agent::run(&task, &mut desktop, brain, &mut host);
         let seconds = started.elapsed().as_secs_f32();
         let ok = matches!(outcome.ending, Ending::Done(_)) && passed(&desktop);
         println!("{name:6} {} {seconds:5.1}s {:2} actions  {:?}", if ok { "PASS" } else { "FAIL" }, outcome.actions, outcome.ending);

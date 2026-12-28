@@ -103,7 +103,7 @@ fn prepare(app: &AppHandle, ready: &mut Option<Ready>) {
         return;
     };
     let fits = ready.as_mut().is_some_and(|r| {
-        r.options == options && r.requests < REUSE_LIMIT && (r.thread.is_empty() || r.thread == current) && r.claude.alive()
+        r.options == options && r.requests < REUSE_LIMIT && (r.thread.is_empty() || r.thread == current) && r.claude.free()
     });
     if !fits {
         *ready = None;
@@ -299,7 +299,7 @@ fn ask_claude(
     }
     let options = options(app).ok_or_else(|| Failure::new("claude-missing", ""))?;
     let fits = ready.as_mut().is_some_and(|r| {
-        r.options == options && r.requests < REUSE_LIMIT && (r.thread.is_empty() || r.thread == thread) && r.claude.alive()
+        r.options == options && r.requests < REUSE_LIMIT && (r.thread.is_empty() || r.thread == thread) && r.claude.free()
     });
     if !fits {
         *ready = None;

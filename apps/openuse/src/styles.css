@@ -233,7 +233,7 @@ ul, ol { list-style: none; }
 .corner.ask h2 { font-size: 15px; line-height: 20px; }
 .corner.ask p { margin-top: 0; }
 .corner.ask .buttons { flex-wrap: nowrap; }
-.corner.ask .buttons button { flex: 1; padding: 0 6px; font-size: 13px; }
+.corner.ask .buttons button { flex: 1 1 auto; padding: 0 10px; font-size: 13px; white-space: nowrap; }
 
 /* Movement: three lengths, one ease-out, one spring */
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }

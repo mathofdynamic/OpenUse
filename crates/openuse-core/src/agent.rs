@@ -264,7 +264,10 @@ impl<D: Desktop, H: Host> Run<'_, D, H> {
                         acted += u32::from(moves);
                         skip = true;
                     }
-                    Ok(After::End(ending)) => return Ok(ending),
+                    Ok(After::End(ending)) => {
+                        self.finish_turn(brain);
+                        return Ok(ending);
+                    }
                     Err(why) => {
                         problem = Some(format!("Problem: {} failed: {why}. The lines after it were skipped.", clip(&line, 160)));
                         skip = true;
@@ -288,6 +291,22 @@ impl<D: Desktop, H: Host> Run<'_, D, H> {
             }
         }
         Err(Failure::new("too-many-steps", ""))
+    }
+
+    /// Hear the answer out, so its end is not taken for the next answer when
+    /// this Claude gets another request.
+    fn finish_turn(&mut self, brain: &mut dyn Brain) {
+        let limit = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < limit && !self.host.stopped() {
+            match brain.next(Duration::from_millis(50)) {
+                Some(BrainEvent::TurnDone { output_tokens }) => {
+                    self.outcome.output_tokens += output_tokens;
+                    return;
+                }
+                Some(BrainEvent::Failed(_)) => return,
+                _ => {}
+            }
+        }
     }
 
     fn look(&mut self, with_picture: bool) -> Result<View, String> {
@@ -604,6 +623,18 @@ mod tests {
         assert!(brain.sent[1].contains("no picture"));
         let (outcome, _) = go(&["look", "click 5 5", "done \"ok\""], "x", &mut desktop, &mut TestHost::default());
         assert_eq!(outcome.actions, 1);
+    }
+
+    #[test]
+    fn the_same_claude_takes_the_next_request() {
+        let mut desktop = FakeDesktop::new(&["Notepad"]);
+        let mut brain = Script::new(&["done \"one\"\nclick \"File\"", "done \"two\""]);
+        for reply in ["one", "two"] {
+            let task = Task { request: reply, memory: "", permissions: &[], pictures: false, settle: Duration::ZERO };
+            let outcome = run(&task, &mut desktop, &mut brain, &mut TestHost::default());
+            assert_eq!((outcome.ending, outcome.actions, outcome.output_tokens), (Ending::Done(reply.into()), 0, 1));
+        }
+        assert_eq!(brain.sent.len(), 2);
     }
 
     #[test]

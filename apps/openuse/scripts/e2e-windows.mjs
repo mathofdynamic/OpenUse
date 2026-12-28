@@ -43,7 +43,6 @@ try {
   if (style.classes.includes("glass")) check(style.html === "rgba(0, 0, 0, 0)", "the page is transparent over the window material");
 
   const send = async (text) => { await main.locator(".composer textarea").fill(text); await main.keyboard.press("Enter"); };
-  const last = () => main.locator(".task").last();
   const finished = async (text) => { await main.waitForFunction((wanted) => [...document.querySelectorAll(".task")].at(-1)?.textContent.includes(wanted), text, { timeout: 40_000 }); };
 
   let started = Date.now();
@@ -68,8 +67,8 @@ try {
   check(!power("(Get-Process mspaint -ErrorAction SilentlyContinue).Count").trim().match(/[1-9]/), "a refused app is not opened");
 
   await send("take a picture");
-  await main.waitForFunction(() => !document.querySelector(".square"), undefined, { timeout: 40_000 });
-  console.log(`picture: ${(await last().innerText()).replaceAll("\n", " | ")}`);
+  await finished("The picture arrived");
+  check(true, "a picture of the window reached Claude");
 
   await send("wait for a long time");
   await pause(1500);

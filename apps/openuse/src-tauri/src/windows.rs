@@ -25,7 +25,7 @@ pub fn trace(step: &str) {
 }
 
 const MICA_BUILD: u32 = 22_000;
-const PANEL_WIDTH: f64 = 372.0;
+const PANEL_WIDTH: f64 = 408.0;
 const PANEL_HEIGHT: f64 = 76.0;
 
 #[derive(Clone, Serialize)]
@@ -43,9 +43,15 @@ pub struct Look {
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let clear = Color(0, 0, 0, 0);
+    // Never larger than the screen it opens on.
+    let (mut width, mut height) = (1120.0_f64, 740.0_f64);
+    if let Ok(Some(monitor)) = app.primary_monitor() {
+        let room = monitor.work_area().size.to_logical::<f64>(monitor.scale_factor());
+        (width, height) = (width.min(room.width - 32.0), height.min(room.height - 32.0));
+    }
     let main = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("OpenUse")
-        .inner_size(1120.0, 740.0)
+        .inner_size(width, height)
         .min_inner_size(560.0, 440.0)
         .center()
         .decorations(false)
