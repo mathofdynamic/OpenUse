@@ -342,6 +342,14 @@ fn main() {
             windows::create(app.handle())?;
             engine::start(app.handle().clone(), receive);
             check_in_background(app.handle());
+            // If the page never reports, an empty window still says more than none.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(5));
+                if handle.get_webview_window("main").is_some_and(|w| !w.is_visible().unwrap_or(true)) {
+                    windows::show_main(&handle);
+                }
+            });
             Ok(())
         })
         .on_window_event(|window, event| match event {

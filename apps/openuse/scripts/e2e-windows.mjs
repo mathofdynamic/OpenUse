@@ -18,12 +18,18 @@ const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const desktop = (name) => power(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; $g=[Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $i.Save('${join(out, `${name}.png`)}')`);
 const check = (good, text) => { console.log(`${good ? "PASS" : "FAIL"}  ${text}`); if (!good) process.exitCode = 1; };
 
+// The variable alone is ignored in some setups; the policy key is not.
+power(`$k='HKCU:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments'; New-Item -Force $k | Out-Null; New-ItemProperty -Force $k -Name 'openuse.exe' -Value '--remote-debugging-port=9333' | Out-Null`);
 const log = join(out, "claude.log");
-const child = spawn(app, [], { env: { ...process.env, OPENUSE_FAKE_LOG: log, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9333" }, stdio: "ignore" });
+const child = spawn(app, [], { env: { ...process.env, OPENUSE_FAKE_LOG: log, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9333" }, stdio: ["ignore", "inherit", "inherit"] });
 let browser;
 try {
   for (let tries = 0; !browser && tries < 60; tries += 1) { await pause(500); browser = await chromium.connectOverCDP("http://127.0.0.1:9333").catch(() => undefined); }
-  if (!browser) throw new Error("the app did not open");
+  if (!browser) {
+    console.log(`exit code ${child.exitCode}`);
+    console.log(power("Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'openuse|webview2' } | ForEach-Object { $_.Name + ' ' + $_.CommandLine }; Get-WinEvent -FilterHashtable @{LogName='Application';Level=1,2} -MaxEvents 5 -ErrorAction SilentlyContinue | ForEach-Object Message"));
+    throw new Error("the app did not open");
+  }
   const pages = () => browser.contexts().flatMap((context) => context.pages());
   for (let tries = 0; pages().length < 2 && tries < 40; tries += 1) await pause(250);
   const main = pages().find((page) => !page.url().includes("#panel"));

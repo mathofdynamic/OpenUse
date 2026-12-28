@@ -28,6 +28,8 @@ jobs:
           cache: pnpm
       - run: rustup toolchain install stable --profile minimal -c clippy && rustup default stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @openuse/app test
       - run: pnpm --filter @openuse/app build

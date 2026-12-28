@@ -12,5 +12,5 @@ applyLook(snapshot.look);
 const isPanel = location.hash === "#panel";
 document.documentElement.classList.toggle("panel-window", isPanel);
 createRoot(document.getElementById("root")!).render(<StrictMode>{isPanel ? <Panel start={snapshot} /> : <App start={snapshot} />}</StrictMode>);
-// Two frames: the first one lays out, the second one is on screen.
-if (!isPanel) requestAnimationFrame(() => requestAnimationFrame(() => void api.ready()));
+// A hidden page is never painted, so waiting for a frame would wait for ever.
+if (!isPanel) setTimeout(() => void api.ready(), 60);
