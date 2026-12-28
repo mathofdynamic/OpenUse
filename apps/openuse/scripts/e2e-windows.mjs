@@ -42,8 +42,8 @@ try {
   desktop("1-dark");
   if (style.classes.includes("glass")) check(style.html === "rgba(0, 0, 0, 0)", "the page is transparent over the window material");
 
-  const send = async (text) => { await main.locator(".composer textarea").fill(text); await main.keyboard.press("Enter"); };
-  const finished = async (text) => { await main.waitForFunction((wanted) => [...document.querySelectorAll(".task")].at(-1)?.textContent.includes(wanted), text, { timeout: 40_000 }); };
+  const send = async (text) => { await main.waitForFunction(() => !document.querySelector(".square")); await main.locator(".composer textarea").fill(text); await main.keyboard.press("Enter"); };
+  const finished = async (text) => { await main.waitForFunction((wanted) => !document.querySelector(".square") && [...document.querySelectorAll(".task")].at(-1)?.textContent.includes(wanted), text, { timeout: 40_000 }); };
 
   let started = Date.now();
   await send("Write a greeting in Notepad");
@@ -71,6 +71,7 @@ try {
   check(true, "a picture of the window reached Claude");
 
   await send("wait for a long time");
+  await main.locator(".square").waitFor({ state: "attached" });
   await pause(1500);
   started = Date.now();
   power("$w=New-Object -ComObject WScript.Shell; $w.SendKeys('{ESC}'); Start-Sleep -Milliseconds 120; $w.SendKeys('{ESC}')");
@@ -107,6 +108,7 @@ try {
   check(problems.length === 0, `no errors in the pages ${problems.join(" | ")}`);
 } catch (error) {
   desktop("failure");
+  for (const page of browser?.contexts().flatMap((context) => context.pages()) ?? []) console.log(`${page.url()}: ${(await page.locator("body").innerText().catch(() => "")).replaceAll("\n", " | ").slice(-700)}`);
   check(false, String(error));
 } finally {
   try { console.log(readFileSync(log, "utf8").slice(0, 6000)); } catch { /* it never got that far */ }
