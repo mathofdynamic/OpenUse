@@ -10,6 +10,10 @@ OpenUse keeps the model boundary and the computer boundary separate:
 - the user can stop an active task at any time;
 - the model never receives unrestricted shell, PowerShell, filesystem, credential, or remote-control access.
 
+## New in 0.3: the Rust app for Windows
+
+A faster app written in Rust lives in [`apps/openuse`](apps/openuse/README.md). The sections below describe 0.2, which still covers macOS and the other AI providers.
+
 ## v0.2.0
 
 The v0.2 product pass preserves the existing Electron/React/TypeScript, agent, permission, and native-controller architecture while adding:

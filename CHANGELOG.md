@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 - 2026-12-28
+
+- New Windows app written in Rust (Tauri 2), in `apps/openuse`. It needs no .NET and no Electron.
+- Claude stays open between requests and its commands run while it is still writing them.
+- Windows is controlled by Rust code based on Freefall (MIT). Esc twice stops everything.
+- Sessions remember results and facts for later requests, and the sessions of 0.2 are taken over.
+- Windows 11 interface with Mica, tabs, a small panel while it works, light and dark, English and Persian.
+- Only Claude is supported for now. Codex, OpenCode, the AI Gateway and macOS remain in `apps/desktop`.
+
 ## 0.2.1 - 2026-12-27
 
 - Claude tasks run only on the signed-in Claude plan; API keys and gateway settings are ignored.
