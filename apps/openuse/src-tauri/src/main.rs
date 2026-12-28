@@ -85,13 +85,18 @@ struct Snapshot {
 
 #[tauri::command]
 fn snapshot(app: AppHandle, state: State<App>) -> Snapshot {
+    // One statement each: a lock taken inside the struct below would be held to
+    // its end, and `look` needs the settings too.
+    let settings = state.settings.lock().unwrap().clone();
+    let claude = state.claude.lock().unwrap().clone();
+    let running = state.shared.running.lock().unwrap().clone();
     Snapshot {
         version: app.package_info().version.to_string(),
         build: platform::system::build(),
-        settings: state.settings.lock().unwrap().clone(),
-        claude: state.claude.lock().unwrap().clone(),
+        settings,
+        claude,
         library: state.summary(),
-        running: state.shared.running.lock().unwrap().clone(),
+        running,
         look: windows::look(&app),
     }
 }
@@ -99,6 +104,7 @@ fn snapshot(app: AppHandle, state: State<App>) -> Snapshot {
 /// The main page is drawn: showing it earlier would flash an empty window.
 #[tauri::command]
 fn ready(app: AppHandle) {
+    windows::trace("page ready");
     windows::show_main(&app);
 }
 
@@ -221,6 +227,9 @@ fn save_settings(app: AppHandle, state: State<App>, mut settings: Settings) -> R
     let before = std::mem::replace(&mut *state.settings.lock().unwrap(), settings.clone());
     settings.save(&state.settings_path).map_err(|e| e.to_string())?;
     let looks = |s: &Settings| (s.theme.clone(), s.material.clone(), s.motion.clone(), s.language.clone());
+    if before.theme != settings.theme {
+        windows::set_theme(&app);
+    }
     if looks(&before) != looks(&settings) {
         windows::apply_look(&app);
     }

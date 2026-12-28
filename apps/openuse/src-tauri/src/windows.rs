@@ -10,6 +10,20 @@ use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Theme, W
 use crate::App;
 use crate::platform::system;
 
+/// What the page's browser is started with; Tauri's own defaults plus, only in
+/// the test build, a port to drive it.
+const BROWSER_ARGS: &str = if cfg!(feature = "drive-test") {
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9333"
+} else {
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection"
+};
+
+pub fn trace(step: &str) {
+    if cfg!(feature = "drive-test") {
+        eprintln!("start: {step}");
+    }
+}
+
 const MICA_BUILD: u32 = 22_000;
 const PANEL_WIDTH: f64 = 372.0;
 const PANEL_HEIGHT: f64 = 76.0;
@@ -39,7 +53,9 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .transparent(true)
         .background_color(clear)
         .visible(false)
+        .additional_browser_args(BROWSER_ARGS)
         .build()?;
+    trace("main window made");
     let panel = WebviewWindowBuilder::new(app, "panel", WebviewUrl::App("index.html#panel".into()))
         .title("OpenUse is working")
         .inner_size(PANEL_WIDTH, PANEL_HEIGHT)
@@ -54,8 +70,12 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .focused(false)
         .content_protected(true)
         .visible(false)
+        .additional_browser_args(BROWSER_ARGS)
         .build()?;
+    trace("panel made");
+    set_theme(app);
     apply_look(app);
+    trace("look applied");
     // Shown by the page once it is drawn (`ready`).
     drop((main, panel));
     Ok(())
@@ -80,10 +100,9 @@ pub fn look(app: &AppHandle) -> Look {
     }
 }
 
-/// Theme and material of both windows, and the colours for the page.
-pub fn apply_look(app: &AppHandle) {
-    let settings = app.state::<App>().settings.lock().unwrap().clone();
-    let theme = match settings.theme.as_str() {
+/// Follow Windows, or force light or dark. Only when the choice changes.
+pub fn set_theme(app: &AppHandle) {
+    let theme = match app.state::<App>().settings.lock().unwrap().theme.as_str() {
         "dark" => Some(Theme::Dark),
         "light" => Some(Theme::Light),
         _ => None,
@@ -91,6 +110,10 @@ pub fn apply_look(app: &AppHandle) {
     for window in app.webview_windows().values() {
         let _ = window.set_theme(theme);
     }
+}
+
+/// The material of both windows, and the colours for the page.
+pub fn apply_look(app: &AppHandle) {
     let look = look(app);
     for (label, window) in app.webview_windows() {
         let effect = match (label.as_str(), look.material.as_str(), look.dark) {

@@ -7,6 +7,11 @@ publish.workspace = true
 description = "Let Claude operate your computer"
 authors = ["OpenUse contributors"]
 
+[features]
+# Lets the test on Windows drive the page and prints how the start went. Never
+# part of an installer.
+drive-test = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
